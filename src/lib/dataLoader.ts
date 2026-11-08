@@ -39,25 +39,163 @@ export async function fetchCoordinatorReport(localeId: number, pin: string, mont
   return (data?.report ?? null) as MonthlyReport | null;
 }
 
-const mondayOf = (d: string) => {
-  const dt = new Date(`${d}T00:00:00Z`);
-  dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7));
-  return dt.toISOString().slice(0, 10);
-};
+function formatDate(y: number, m: number, d: number): string {
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 
-/** Adds week numbers, labels and the open/live/closed window the UI needs. */
-export function decorateSessions(raw: RawSession[], now = new Date()): SessionItem[] {
-  const weeks = [...new Set(raw.map((s) => mondayOf(s.date)))].sort();
+function parseDate(dateStr: string) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return { y, m, d };
+}
+
+function addDays(dateStr: string, n: number): string {
+  const { y, m, d } = parseDate(dateStr);
+  const dt = new Date(y, m - 1, d + n);
+  return formatDate(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+}
+
+function getMondayOfDate(dateStr: string): string {
+  const { y, m, d } = parseDate(dateStr);
+  const dt = new Date(y, m - 1, d);
+  const dayOfWeek = dt.getDay(); // 0 = Sun, 1 = Mon ...
+  const diff = (dayOfWeek + 6) % 7;
+  return addDays(dateStr, -diff);
+}
+
+/**
+ * Builds the complete week list for the month from the calendar, ensuring normal
+ * Wednesday/Saturday weeks are always present, and merges existing/SPBB sessions.
+ */
+export function decorateSessions(raw: RawSession[], monthYear?: string, now = new Date()): SessionItem[] {
+  const targetMonth =
+    monthYear ?? (raw.length > 0 ? raw[0].date.slice(0, 7) : formatDate(now.getFullYear(), now.getMonth() + 1, 1).slice(0, 7));
+
+  const [year, month] = targetMonth.split('-').map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+
+  // 1. Find all normal weeks for this month (anchored to every Saturday falling in monthYear)
+  const normalMondays: string[] = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(year, month - 1, d);
+    if (dt.getDay() === 6) { // Saturday
+      const satStr = formatDate(year, month, d);
+      const monStr = addDays(satStr, -5);
+      normalMondays.push(monStr);
+    }
+  }
+
+  // 2. Include any extra weeks present in raw (e.g. SPBB sessions outside normal weeks)
+  const allMondays = new Set<string>(normalMondays);
+  for (const s of raw) {
+    allMondays.add(getMondayOfDate(s.date));
+  }
+  const sortedMondays = [...allMondays].sort();
+
+  // 3. For each week, build or merge sessions
+  const combinedRaw: RawSession[] = [];
+
+  for (const mon of sortedMondays) {
+    const rawInWeek = raw.filter((s) => getMondayOfDate(s.date) === mon);
+    const hasSpbbInWeek = rawInWeek.some((s) => s.type === 'SPBB');
+
+    if (hasSpbbInWeek) {
+      // SPBB week: ensure dayNumber is populated for SPBB and practice
+      const spbbList = rawInWeek.filter((s) => s.type === 'SPBB').sort((a, b) => a.date.localeCompare(b.date));
+      spbbList.forEach((s, idx) => {
+        if (!s.dayNumber) s.dayNumber = idx + 1;
+      });
+
+      const pracList = rawInWeek.filter((s) => s.type === 'Practice').sort((a, b) => a.date.localeCompare(b.date));
+      pracList.forEach((s, idx) => {
+        if (!s.dayNumber && !s.eventName) {
+          s.eventName = 'SPBB';
+          s.dayNumber = idx + 1;
+        }
+      });
+
+      // Wednesday CPMWS: check if raw has Wednesday CPMWS or PM
+      const wedDate = addDays(mon, 2);
+      const hasWedSession = rawInWeek.some((s) => s.date === wedDate && (s.type === 'CPMWS' || s.type === 'PM'));
+      if (!hasWedSession) {
+        combinedRaw.push({
+          id: `gen-${wedDate}-cpmws`,
+          type: 'CPMWS',
+          date: wedDate,
+          allowed: ['D', 'A', 'S', 'N'],
+          opensAt: `${wedDate}T04:30:00+08:00`,
+          liveClosesAt: null,
+          entriesCloseAt: `${addDays(wedDate, 1)}T23:59:59+08:00`,
+          confirmViewing: false,
+          dayNumber: null,
+          eventName: null,
+        });
+      }
+      combinedRaw.push(...rawInWeek);
+    } else {
+      // Regular week: Wednesday PM, Saturday WS, Practice, TG
+      const wedDate = addDays(mon, 2);
+      const satDate = addDays(mon, 5);
+
+      const standardSessions: Array<{ type: SessionItem['type']; date: string }> = [
+        { type: 'PM', date: wedDate },
+        { type: 'WS', date: satDate },
+        { type: 'Practice', date: satDate },
+        { type: 'TG', date: satDate },
+      ];
+
+      for (const std of standardSessions) {
+        const existing = rawInWeek.find((s) => s.date === std.date && s.type === std.type);
+        if (existing) {
+          combinedRaw.push(existing);
+        } else {
+          const isTg = std.type === 'TG';
+          const isPrac = std.type === 'Practice';
+          const opensTime = isTg ? '14:30:00' : '04:30:00';
+          combinedRaw.push({
+            id: `gen-${std.date}-${std.type.toLowerCase()}`,
+            type: std.type,
+            date: std.date,
+            allowed: isPrac
+              ? ['D', 'A', 'S', 'N', 'K', 'NP']
+              : isTg
+              ? ['D', 'A', 'S', 'P', 'N']
+              : ['D', 'A', 'S', 'N'],
+            opensAt: `${std.date}T${opensTime}+08:00`,
+            liveClosesAt: isTg ? `${std.date}T15:30:00+08:00` : null,
+            entriesCloseAt: `${addDays(std.date, 1)}T23:59:59+08:00`,
+            confirmViewing: isTg,
+            dayNumber: null,
+            eventName: null,
+          });
+        }
+      }
+
+      // Add any other sessions from rawInWeek not already included
+      for (const r of rawInWeek) {
+        if (!standardSessions.some((std) => std.date === r.date && std.type === r.type)) {
+          combinedRaw.push(r);
+        }
+      }
+    }
+  }
+
+  // 4. Sort sessions by date and rank
   const rank: Record<string, number> = { PM: 1, CPMWS: 1, WS: 2, Practice: 3, TG: 4, SPBB: 5 };
-  const sorted = [...raw].sort((a, b) => a.date.localeCompare(b.date) || (rank[a.type] ?? 9) - (rank[b.type] ?? 9));
+  const sorted = [...combinedRaw].sort(
+    (a, b) => a.date.localeCompare(b.date) || (rank[a.type] ?? 9) - (rank[b.type] ?? 9)
+  );
+
+  // 5. Decorate with weekNum, labels, statusWindow
   return sorted.map((s) => {
-    const weekNum = weeks.indexOf(mondayOf(s.date)) + 1;
+    const mon = getMondayOfDate(s.date);
+    const weekNum = sortedMondays.indexOf(mon) + 1;
     const t = now.getTime();
-    const opens = new Date(s.opensAt).getTime();
-    const closes = new Date(s.entriesCloseAt).getTime();
+    const opens = s.opensAt ? new Date(s.opensAt).getTime() : 0;
+    const closes = s.entriesCloseAt ? new Date(s.entriesCloseAt).getTime() : 0;
     const liveEnd = s.liveClosesAt ? new Date(s.liveClosesAt).getTime() : null;
     const statusWindow: SessionItem['statusWindow'] =
-      t < opens || t > closes ? 'closed' : liveEnd !== null && t <= liveEnd ? 'live' : 'open';
+      (s as unknown as SessionItem).statusWindow ??
+      (t < opens || t > closes ? 'closed' : liveEnd !== null && t <= liveEnd ? 'live' : 'open');
     const isSpbb = s.type === 'SPBB';
     return {
       id: s.id,

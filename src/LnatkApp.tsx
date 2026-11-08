@@ -47,6 +47,7 @@ import {
   mapLocales,
   formatReports,
   RawSheet,
+  RawSession,
   fetchUpcomingEvents,
   officerFetchEvents,
   fetchMemberProfiles,
@@ -124,7 +125,9 @@ export default function LnatkApp() {
   const [officerTab, setOfficerTab] = useState<OfficerTab>('grid');
 
   const [locales, setLocales] = useState<LocaleItem[]>(isSupabaseConfigured ? [] : INITIAL_LOCALES);
-  const [sessions, setSessions] = useState<SessionItem[]>(isSupabaseConfigured ? [] : INITIAL_SESSIONS);
+  const [sessions, setSessions] = useState<SessionItem[]>(
+    isSupabaseConfigured ? [] : decorateSessions(INITIAL_SESSIONS as unknown as RawSession[], '2026-10')
+  );
   const [members, setMembers] = useState<MemberItem[]>(isSupabaseConfigured ? [] : seed.members);
   const [reports, setReports] = useState<MonthlyReport[]>([]);
   const [coordTab, setCoordTab] = useState<'duty' | 'report'>('duty');
@@ -206,16 +209,22 @@ export default function LnatkApp() {
     [locales, selectedLocaleId]
   );
 
-  const reportMonthLabel = useMemo(
-    () => new Date(`${reportMonth}-01T00:00:00Z`).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-    [reportMonth]
-  );
+  const reportMonthLabel = useMemo(() => {
+    const [y, m] = reportMonth.split('-').map(Number);
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return `${months[m - 1]} ${y}`;
+  }, [reportMonth]);
   const weekNums = useMemo(() => [...new Set(sessions.map((s) => s.weekNum))].sort((a, b) => a - b), [sessions]);
   const weekLabel = (w: number) => {
     const ds = sessions.filter((s) => s.weekNum === w).map((s) => s.date).sort();
     if (!ds.length) return `WEEK ${w}`;
-    const f = (d: string) =>
-      new Date(`${d}T00:00:00Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).toUpperCase();
+    const shortMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const f = (d: string) => {
+      const parts = d.split('-');
+      const m = Number(parts[1]);
+      const day = Number(parts[2]);
+      return `${shortMonths[m - 1]} ${day}`;
+    };
     return `WEEK ${w} (${f(ds[0])} – ${f(ds[ds.length - 1])})`;
   };
   const liveTg = useMemo(
@@ -224,9 +233,11 @@ export default function LnatkApp() {
   );
 
   const currentWeekNum = useMemo(() => {
-    const now = new Date(Date.now() + 8 * 3600 * 1000);
-    now.setUTCDate(now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
-    const monday = now.toISOString().slice(0, 10);
+    const now = new Date();
+    const day = now.getDay();
+    const diff = (day + 6) % 7;
+    const monDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff);
+    const monday = `${monDate.getFullYear()}-${String(monDate.getMonth() + 1).padStart(2, '0')}-${String(monDate.getDate()).padStart(2, '0')}`;
     const maxDate = (w: number) => sessions.filter((s) => s.weekNum === w).map((s) => s.date).sort().pop() ?? '';
     return weekNums.find((w) => maxDate(w) >= monday) ?? weekNums[weekNums.length - 1];
   }, [sessions, weekNums]);
@@ -239,6 +250,12 @@ export default function LnatkApp() {
     setWeekView(typeof window !== 'undefined' && window.innerWidth < 768 ? currentWeekNum : 'all');
   }, [reportMonth, weekNums, currentWeekNum]);
 
+  // Demo fallback: update generated sessions when reportMonth changes without Supabase
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
+    setSessions(decorateSessions(INITIAL_SESSIONS as unknown as RawSession[], reportMonth));
+  }, [reportMonth]);
+
   const liveTgId = useMemo(() => {
     const tgs = sessions.filter((s) => s.type === 'TG' || s.type === 'SPBB').sort((a, b) => a.date.localeCompare(b.date));
     return (
@@ -247,7 +264,7 @@ export default function LnatkApp() {
   }, [sessions]);
 
   const applySheet = (sheet: RawSheet, localeId: number | null) => {
-    setSessions(decorateSessions(sheet.sessions));
+    setSessions(decorateSessions(sheet.sessions, reportMonth));
     setMembers((prev) =>
       localeId === null
         ? sheet.members
@@ -791,8 +808,9 @@ export default function LnatkApp() {
 
           {/* Right pane: session cells */}
           <div className="flex-1 overflow-x-auto overscroll-x-contain">
-            {/* Header row - 2 rows: Top for week spanning, Bottom for session headers */}
-            <div className="sticky top-0 z-10 h-14 flex bg-[var(--glass-strong)] border-b border-divider-strong">
+            <div className="w-max">
+              {/* Header row - 2 rows: Top for week spanning, Bottom for session headers */}
+              <div className="sticky top-0 z-10 h-14 flex bg-[var(--glass-strong)] border-b border-divider-strong">
               {visibleWeeks.map((w) => {
                 const wSessions = sessions.filter((s) => s.weekNum === w);
                 return (
@@ -909,6 +927,7 @@ export default function LnatkApp() {
                 </div>
               );
             })}
+            </div>
           </div>
         </div>
       </div>
@@ -1708,7 +1727,7 @@ export default function LnatkApp() {
 
       {toastMsg && (
         <div role="status" aria-live="polite" className="fixed bottom-4 left-4 right-4 sm:left-auto sm:max-w-sm z-50 px-4 py-3 rounded-2xl glass-panel text-app text-sm sm:text-xs font-medium shadow-lg" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
-          {toastMsg}
+           {toastMsg}
         </div>
       )}
     </div>
