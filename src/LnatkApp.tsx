@@ -40,6 +40,7 @@ import {
 
 import {
   ensureSessions,
+  ensureMonthSessions,
   fetchOfficerMonth,
   fetchCoordinatorReport,
   decorateSessions,
@@ -301,9 +302,17 @@ export default function LnatkApp() {
   useEffect(() => {
     if (!isSupabaseConfigured || (role !== 'tk' && role !== 'coordinator')) return;
     let cancelled = false;
-    fetchLocaleDutySheet(selectedLocaleId, reportMonth)
-      .then((sheet) => { if (!cancelled) applySheet(sheet as unknown as RawSheet, selectedLocaleId); })
-      .catch((err) => triggerToast(err instanceof Error ? err.message : 'Could not load the sheet'));
+    (async () => {
+      try {
+        // Ensure real session rows exist for this month before loading
+        await ensureMonthSessions(reportMonth);
+        if (cancelled) return;
+        const sheet = await fetchLocaleDutySheet(selectedLocaleId, reportMonth);
+        if (!cancelled) applySheet(sheet as unknown as RawSheet, selectedLocaleId);
+      } catch (err) {
+        triggerToast(err instanceof Error ? err.message : 'Could not load the sheet');
+      }
+    })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, selectedLocaleId, reportMonth, reloadTick]);
@@ -315,6 +324,9 @@ export default function LnatkApp() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       try {
+        // Ensure real session rows exist for this month before loading
+        await ensureMonthSessions(reportMonth);
+        if (cancelled) return;
         const [d, profiles] = await Promise.all([
           fetchOfficerMonth(reportMonth),
           fetchMemberProfiles().catch(() => ({} as Awaited<ReturnType<typeof fetchMemberProfiles>>)),
