@@ -304,8 +304,11 @@ export default function LnatkApp() {
     let cancelled = false;
     (async () => {
       try {
-        // Ensure real session rows exist for this month before loading
-        await ensureMonthSessions(reportMonth);
+        // Ensure real session rows exist for this month before loading.
+        // If it fails, log and continue — the load RPC may still return existing rows.
+        await ensureMonthSessions(reportMonth).catch((e: unknown) =>
+          console.warn('[ensureMonthSessions]', e instanceof Error ? e.message : e)
+        );
         if (cancelled) return;
         const sheet = await fetchLocaleDutySheet(selectedLocaleId, reportMonth);
         if (!cancelled) applySheet(sheet as unknown as RawSheet, selectedLocaleId);
@@ -324,8 +327,11 @@ export default function LnatkApp() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       try {
-        // Ensure real session rows exist for this month before loading
-        await ensureMonthSessions(reportMonth);
+        // Ensure real session rows exist for this month before loading.
+        // If it fails, log and continue — the load RPC may still return existing rows.
+        await ensureMonthSessions(reportMonth).catch((e: unknown) =>
+          console.warn('[ensureMonthSessions]', e instanceof Error ? e.message : e)
+        );
         if (cancelled) return;
         const [d, profiles] = await Promise.all([
           fetchOfficerMonth(reportMonth),
