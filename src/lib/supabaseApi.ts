@@ -176,7 +176,18 @@ export async function coordinatorLogin(localeCode: string, pin: string) {
 export async function signInOfficer(email: string, password: string) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw new Error(error.message);
-  return data;
+  const { data: scope, error: scopeError } = await supabase.rpc('get_officer_scope');
+  if (scopeError) {
+    await supabase.auth.signOut();
+    throw new Error(scopeError.message);
+  }
+  return { ...data, officerScope: scope as OfficerScope };
+}
+
+export interface OfficerScope {
+  city_id: number | null;
+  city_name: string | null;
+  district_wide: boolean;
 }
 
 export async function signOutOfficer() {
@@ -232,12 +243,7 @@ export async function officerEditAttendanceCell(params: {
  * Fetches the Monthly District Rollup across all 18 locales from `v_monthly_district_summary`.
  */
 export async function fetchDistrictRollup(monthYear: string): Promise<DistrictSummaryRow[]> {
-  const { data, error } = await supabase
-    .from('v_monthly_district_summary')
-    .select('*')
-    .eq('month_year', monthYear)
-    .order('city')
-    .order('locale');
+  const { data, error } = await supabase.rpc('officer_district_rollup', { p_month: monthYear });
 
   if (error) throw new Error(error.message);
   return (data ?? []) as DistrictSummaryRow[];

@@ -7,6 +7,7 @@ interface Props {
   events: EventItem[];
   onSave: (ev: Omit<EventItem, 'id'> & { id?: string }) => Promise<boolean>;
   onDelete: (id: string) => void;
+  readOnly?: boolean;
 }
 
 const labelClass = 'block text-xs font-semibold text-app-muted mb-1';
@@ -14,7 +15,7 @@ const textareaClass =
   'w-full p-3 rounded-xl border border-[var(--glass-border)] bg-[var(--glass)] text-app text-sm placeholder:text-app-muted focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/60 focus:border-transparent transition-all mt-1';
 const blank = { title: '', date: '', endDate: '', time: '', location: '', details: '' };
 
-export default function EventsManager({ events, onSave, onDelete }: Props) {
+export default function EventsManager({ events, onSave, onDelete, readOnly = false }: Props) {
   const [form, setForm] = useState(blank);
   const [editId, setEditId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -75,7 +76,7 @@ export default function EventsManager({ events, onSave, onDelete }: Props) {
           {!isPast && ` · ${relativeLabel(e.date, e.endDate, today)}`}
         </div>
       </div>
-      {confirm === e.id ? (
+      {!readOnly && confirm === e.id ? (
         <div className="flex gap-2 shrink-0">
           <button
             onClick={() => {
@@ -90,7 +91,7 @@ export default function EventsManager({ events, onSave, onDelete }: Props) {
             Cancel
           </button>
         </div>
-      ) : (
+      ) : !readOnly ? (
         <div className="flex gap-2 shrink-0">
           <button onClick={() => edit(e)} className={GLASS_BTN}>
             Edit
@@ -102,13 +103,13 @@ export default function EventsManager({ events, onSave, onDelete }: Props) {
             Delete
           </button>
         </div>
-      )}
+      ) : null}
     </div>
   );
 
   return (
     <section className="max-w-2xl mx-auto space-y-5 select-text">
-      <GlassPanel
+      {!readOnly && <GlassPanel
         title={editId ? 'Edit Event' : 'Add Upcoming Event'}
         meta="Shown on login page"
         bodyClassName="p-4 sm:p-5 space-y-3.5"
@@ -190,7 +191,7 @@ export default function EventsManager({ events, onSave, onDelete }: Props) {
             </button>
           )}
         </div>
-      </GlassPanel>
+      </GlassPanel>}
 
       <GlassPanel title={`Upcoming (${upcoming.length})`} bodyClassName="p-0">
         <div className="divide-y divide-divider">

@@ -9,6 +9,7 @@ interface Props {
   rollup: (memberId: string) => { weeksDuty: number };
   monthLabel: string;
   isDark?: boolean;
+  lockedCity?: CityName;
 }
 
 type Status = 'active' | 'inactive' | 'hold';
@@ -284,8 +285,8 @@ function DirectoryTable({
   );
 }
 
-export default function TkOverview({ members, locales, rollup, monthLabel, isDark: isDarkProp }: Props) {
-  const [city, setCity] = useState<'all' | CityName>('all');
+export default function TkOverview({ members, locales, rollup, monthLabel, isDark: isDarkProp, lockedCity }: Props) {
+  const [city, setCity] = useState<'all' | CityName>(lockedCity ?? 'all');
   const [localeId, setLocaleId] = useState<number | 'all'>('all');
   const [dirSearch, setDirSearch] = useState('');
 
@@ -395,7 +396,7 @@ export default function TkOverview({ members, locales, rollup, monthLabel, isDar
           </p>
         </div>
         <div className="flex gap-2">
-          <select
+          {!lockedCity && <select
             className={GLASS_SELECT}
             aria-label="City"
             value={city}
@@ -410,7 +411,7 @@ export default function TkOverview({ members, locales, rollup, monthLabel, isDar
                 {c}
               </option>
             ))}
-          </select>
+          </select>}
           <select
             className={GLASS_SELECT}
             aria-label="Locale"

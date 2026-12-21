@@ -176,6 +176,8 @@ export default function LnatkApp() {
   const [officerEmail, setOfficerEmail] = useState('');
   const [officerPassword, setOfficerPassword] = useState('');
   const [officerBusy, setOfficerBusy] = useState(false);
+  const [officerCityName, setOfficerCityName] = useState<string | null>(null);
+  const [officerDistrictWide, setOfficerDistrictWide] = useState(true);
 
   useEffect(() => {
     // Sync initial theme once on mount
@@ -203,6 +205,28 @@ export default function LnatkApp() {
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 2800);
+  };
+
+  const loadPublicLocales = async (step: 'tk' | 'coordinator') => {
+    if (isSupabaseConfigured) {
+      try {
+        const rows = await fetchActiveLocales();
+        const next = rows.map((l) => ({
+          id: l.locale_id, city: l.city_name, locale: l.locale_name, name: l.locale_name,
+          code: '', coordinator: l.coordinator_name ?? '', contact: '', pin: '', failedAttempts: 0, active: true,
+        } as LocaleItem));
+        setLocales(next);
+        if (next[0]) {
+          setSelectedCity(next[0].city);
+          setSelectedLocaleId(next[0].id);
+          setCoordLocaleId(next[0].id);
+        }
+      } catch (err) {
+        triggerToast(err instanceof Error ? err.message : 'Could not load locales');
+        return;
+      }
+    }
+    setLoginStep(step);
   };
 
   const currentLocale = useMemo(
@@ -274,21 +298,13 @@ export default function LnatkApp() {
     setLogs((prev) => ({ ...(localeId === null ? {} : prev), ...mapLogs(sheet.logs) }));
   };
 
-  // Supabase: locale list on first load
+  // Public locale selectors load only when TK or coordinator access is chosen.
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     (async () => {
       try {
         fetchUpcomingEvents().then(setEvents).catch(() => undefined);
         await ensureSessions();
-        const rows = await fetchActiveLocales();
-        setLocales(
-          rows.map((l) => ({
-            id: l.locale_id, city: l.city_name, locale: l.locale_name,
-            name: l.locale_name, code: '', coordinator: l.coordinator_name ?? '', contact: '', pin: '',
-            failedAttempts: 0, active: true,
-          } as LocaleItem))
-        );
         setLoadError(null);
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : 'Could not reach Supabase');
@@ -338,7 +354,12 @@ export default function LnatkApp() {
           fetchMemberProfiles().catch(() => ({} as Awaited<ReturnType<typeof fetchMemberProfiles>>)),
         ]);
         if (cancelled) return;
-        setLocales(mapLocales(d.locales));
+        const officerLocales = mapLocales(d.locales);
+        setLocales(officerLocales);
+        if (officerLocales[0]) {
+          setSelectedCity(officerLocales[0].city);
+          if (officerCityName) setSelectedLocaleId(officerLocales[0].id);
+        }
         applySheet({ ...d, members: d.members.map((m) => ({ ...m, ...(profiles[m.id] ?? {}) })) }, null);
         setReports(formatReports(d.reports));
       } catch (err) {
@@ -353,7 +374,7 @@ export default function LnatkApp() {
     });
     return () => { cancelled = true; clearTimeout(timer); supabase.removeChannel(ch); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, reportMonth, reloadTick]);
+  }, [role, reportMonth, reloadTick, officerCityName]);
 
   // Supabase: coordinator re-opens their submitted report
   useEffect(() => {
@@ -955,8 +976,12 @@ export default function LnatkApp() {
 
   const locSummary = computeLocaleSummary(currentLocale.id);
   const cityLocales = locales.filter((l) => l.city === selectedCity);
+  const officerCities = [...new Set(locales.map((l) => l.city))];
+  const scopedCityLabel = officerCityName
+    ? (/\bcity\b/i.test(officerCityName) ? officerCityName : `${officerCityName} City`)
+    : null;
 
-  if (isSupabaseConfigured && (dataLoading || loadError || locales.length === 0)) {
+  if (isSupabaseConfigured && (dataLoading || loadError || (role !== 'landing' && locales.length === 0))) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-page text-app">
         <div className="font-bold tracking-widest text-sm">LNATK ATTENDANCE PLATFORM</div>
@@ -996,7 +1021,7 @@ export default function LnatkApp() {
                 <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-light)] text-white flex items-center justify-center font-mono font-bold text-xs shadow-sm">
                   TK
                 </div>
-                <span className="font-semibold text-sm tracking-tight text-app">LNATK District</span>
+                <span className="font-semibold text-sm tracking-tight text-app">{officerCityName ? scopedCityLabel : 'LNATK District'}</span>
               </div>
               <button
                 onClick={() => setSidebarOpen(false)}
@@ -1056,9 +1081,9 @@ export default function LnatkApp() {
 
               <div className="space-y-2 pt-3 border-t border-divider">
                 <div className="px-3 text-[10px] font-mono uppercase tracking-[0.08em] text-app-muted font-semibold">
-                  18 Locales (3 Cities)
+                  {officerDistrictWide ? '18 Locales (3 Cities)' : scopedCityLabel}
                 </div>
-                {(['Santa Rosa', 'Biñan', 'San Pedro'] as CityName[]).map((city) => (
+                {officerCities.map((city) => (
                   <div key={city} className="space-y-0.5">
                     <div className="px-3 py-0.5 text-[10px] font-semibold text-app-muted">{city}</div>
                     {locales
@@ -1115,6 +1140,7 @@ export default function LnatkApp() {
               <span className="font-semibold truncate text-app">
                 {OFFICER_TAB_LABELS[officerTab]}
                 {(officerTab === 'grid' || officerTab === 'admin') && ` — ${currentLocale.name}`}
+                {scopedCityLabel && <span className="ml-2 text-[10px] text-app-muted">{scopedCityLabel}</span>}
               </span>
             ) : (
               <>
@@ -1161,6 +1187,13 @@ export default function LnatkApp() {
                     /* already signed out */
                   }
                   setOfficerPassword('');
+                  setOfficerCityName(null);
+                  setOfficerDistrictWide(true);
+                  setLocales(isSupabaseConfigured ? [] : INITIAL_LOCALES);
+                  setMembers(isSupabaseConfigured ? [] : seed.members);
+                  setLogs(isSupabaseConfigured ? {} : seed.logs);
+                  setReports([]);
+                  setSessions(isSupabaseConfigured ? [] : decorateSessions(INITIAL_SESSIONS as unknown as RawSession[], reportMonth));
                   setCoordPinInput('');
                   setCoordTab('duty');
                   setLoginStep('stack');
@@ -1192,7 +1225,7 @@ export default function LnatkApp() {
                   {loginStep === 'stack' && (
                     <div className="divide-y divide-divider">
                       <button
-                        onClick={() => setLoginStep('tk')}
+                        onClick={() => { void loadPublicLocales('tk'); }}
                         className="w-full py-5 px-6 text-center hover:bg-[var(--glass-strong)] transition-colors"
                       >
                         <div className="text-base font-semibold text-app">Regular TK</div>
@@ -1201,7 +1234,7 @@ export default function LnatkApp() {
                         </div>
                       </button>
                       <button
-                        onClick={() => setLoginStep('coordinator')}
+                        onClick={() => { void loadPublicLocales('coordinator'); }}
                         className="w-full py-5 px-6 text-center hover:bg-[var(--glass-strong)] transition-colors"
                       >
                         <div className="text-base font-semibold text-app">Coordinator</div>
@@ -1215,7 +1248,7 @@ export default function LnatkApp() {
                       >
                         <div className="text-base font-semibold text-app">Officer</div>
                         <div className="text-[11px] text-app-muted mt-0.5">
-                          District login · Full access to all 18 locales
+                          District or city officer login
                         </div>
                       </button>
                     </div>
@@ -1309,7 +1342,7 @@ export default function LnatkApp() {
                       </div>
                       <button
                         onClick={async () => {
-                          const found = locales.find((l) => l.id === coordLocaleId);
+                            const found = locales.find((l) => l.id === coordLocaleId);
                           if (!found) return;
                           if (isSupabaseConfigured) {
                             try {
@@ -1364,7 +1397,22 @@ export default function LnatkApp() {
                           if (isSupabaseConfigured) {
                             setOfficerBusy(true);
                             try {
-                              await signInOfficer(officerEmail.trim(), officerPassword);
+                              const { officerScope } = await signInOfficer(officerEmail.trim(), officerPassword);
+                              setLocales([]);
+                              setMembers([]);
+                              setLogs({});
+                              setReports([]);
+                              setSessions([]);
+                              const scopedCity = officerScope.city_name;
+                              setOfficerCityName(scopedCity);
+                              setOfficerDistrictWide(officerScope.district_wide);
+                              if (scopedCity) {
+                                setLiveCityFilter('ALL');
+                                setLiveLocaleFilter('ALL');
+                              } else {
+                                setLiveCityFilter('ALL');
+                                setLiveLocaleFilter('ALL');
+                              }
                             } catch (err) {
                               triggerToast(err instanceof Error ? err.message : 'Officer sign-in failed');
                               setOfficerBusy(false);
@@ -1589,7 +1637,7 @@ export default function LnatkApp() {
                   </button>
                 </div>
               </div>
-              {(['Santa Rosa', 'Biñan', 'San Pedro'] as CityName[]).map((city) => (
+              {officerCities.map((city) => (
                 <GlassPanel
                   key={city}
                   title={city}
@@ -1639,7 +1687,7 @@ export default function LnatkApp() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold text-app">Live Venue Board (Saturday TG — Per Locale)</h3>
                 <div className="flex items-center gap-2">
-                  <select
+                  {officerDistrictWide && <select
                     value={liveCityFilter}
                     onChange={(e) => {
                       setLiveCityFilter(e.target.value);
@@ -1648,10 +1696,10 @@ export default function LnatkApp() {
                     className="px-3 py-1.5 rounded-xl border border-[var(--glass-border)] bg-[var(--glass)] text-xs text-app outline-none focus:border-brand-500 transition-colors"
                   >
                     <option value="ALL">All Cities (3)</option>
-                    <option value="Santa Rosa">Santa Rosa (7)</option>
-                    <option value="Biñan">Biñan (7)</option>
-                    <option value="San Pedro">San Pedro (4)</option>
-                  </select>
+                    {officerCities.map((city) => (
+                      <option key={city} value={city}>{city} ({locales.filter((l) => l.city === city).length})</option>
+                    ))}
+                  </select>}
                   <select
                     value={liveLocaleFilter}
                     onChange={(e) => setLiveLocaleFilter(e.target.value)}
@@ -1713,11 +1761,11 @@ export default function LnatkApp() {
           )}
 
           {role === 'officer' && officerTab === 'overview' && (
-            <TkOverview members={members} locales={locales} rollup={computeMemberRollup} monthLabel={reportMonthLabel} isDark={darkMode} />
+            <TkOverview members={members} locales={locales} rollup={computeMemberRollup} monthLabel={reportMonthLabel} isDark={darkMode} lockedCity={!officerDistrictWide ? currentLocale.city : undefined} />
           )}
 
           {role === 'officer' && officerTab === 'upcoming' && (
-            <EventsManager events={events} onSave={handleSaveEvent} onDelete={handleDeleteEvent} />
+            <EventsManager events={events} onSave={handleSaveEvent} onDelete={handleDeleteEvent} readOnly={!officerDistrictWide} />
           )}
 
           {role === 'officer' && officerTab === 'events' && (

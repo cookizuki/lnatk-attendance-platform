@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CityName, LocaleItem, MonthlyReport } from '../types/lnatk';
+import { LocaleItem, MonthlyReport } from '../types/lnatk';
 import { GlassPanel } from './glass/GlassPanel';
 
 interface Props {
@@ -22,6 +22,7 @@ export default function OfficerReports({ locales, reports, month, monthLabel, on
   const [open, setOpen] = useState<number | null>(null);
   const monthReports = reports.filter((r) => r.month === month);
   const byLocale = new Map(monthReports.map((r) => [r.localeId, r]));
+  const cities = [...new Set(locales.map((l) => l.city))];
 
   return (
     <section className="space-y-4 select-text">
@@ -32,7 +33,7 @@ export default function OfficerReports({ locales, reports, month, monthLabel, on
         </span>
       </div>
 
-      {(['Santa Rosa', 'Biñan', 'San Pedro'] as CityName[]).map((city) => {
+      {cities.map((city) => {
         const cityLocales = locales.filter((l) => l.city === city);
         const citySubmitted = cityLocales.filter((l) => byLocale.has(l.id)).length;
 
