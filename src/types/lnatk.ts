@@ -1,6 +1,6 @@
 export type CityName = 'Santa Rosa' | 'Biñan' | 'San Pedro';
 export type PortalRole = 'landing' | 'tk' | 'coordinator' | 'officer';
-export type OfficerTab = 'grid' | 'dashboard' | 'inbox' | 'admin' | 'reports' | 'events' | 'upcoming' | 'overview';
+export type OfficerTab = 'grid' | 'dashboard' | 'inbox' | 'admin' | 'locales' | 'reports' | 'events' | 'upcoming' | 'overview';
 export type AttendanceStatus = 'D' | 'S' | 'A' | 'P' | 'N' | 'K' | 'NP';
 
 export const STATUS_FULL_LABELS: Record<AttendanceStatus, string> = {

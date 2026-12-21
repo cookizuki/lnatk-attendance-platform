@@ -333,6 +333,37 @@ export async function officerAddMember(localeId: number, fullName: string): Prom
   return data.id as string;
 }
 
+export async function officerCreateLocale(city: string, draft: { name: string; code: string; coordinator: string; contact: string }, pin: string) {
+  const { data: cityRow, error: cityError } = await supabase.from('cities').select('id').eq('name', city).single();
+  if (cityError) throw new Error(cityError.message);
+  const { data, error } = await supabase.from('locales').insert({
+    city_id: cityRow.id, name: draft.name.trim(), access_code: draft.code.trim(),
+    coordinator_name: draft.coordinator.trim() || null, coordinator_contact: draft.contact.trim() || null, is_active: true,
+  }).select('id').single();
+  if (error) throw new Error(error.message);
+  const { error: pinError } = await supabase.rpc('set_coordinator_pin', { p_locale_id: data.id, p_pin: pin });
+  if (pinError) throw new Error(`Locale was created, but PIN setup failed: ${pinError.message}`);
+  return data.id as number;
+}
+
+export async function officerSaveLocale(localeId: number, draft: { name: string; code: string; coordinator: string; contact: string }) {
+  const { error } = await supabase.from('locales').update({
+    name: draft.name.trim(), access_code: draft.code.trim(),
+    coordinator_name: draft.coordinator.trim() || null, coordinator_contact: draft.contact.trim() || null,
+  }).eq('id', localeId);
+  if (error) throw new Error(error.message);
+}
+
+export async function officerSetLocaleActive(localeId: number, active: boolean) {
+  const { error } = await supabase.from('locales').update({ is_active: active }).eq('id', localeId);
+  if (error) throw new Error(error.message);
+}
+
+export async function officerMoveMembers(memberIds: string[], localeId: number) {
+  const { error } = await supabase.from('members').update({ locale_id: localeId }).in('id', memberIds);
+  if (error) throw new Error(error.message);
+}
+
 export async function officerRenameMember(memberId: string, fullName: string) {
   const { error } = await supabase.from('members').update({ full_name: fullName }).eq('id', memberId);
   if (error) throw new Error(error.message);

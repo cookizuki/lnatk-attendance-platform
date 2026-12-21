@@ -28,6 +28,10 @@ import {
   officerAddMember,
   officerRenameMember,
   officerSetMemberLeft,
+  officerCreateLocale,
+  officerSaveLocale,
+  officerSetLocaleActive,
+  officerMoveMembers,
   officerEditAttendanceCell,
   officerCreateSpbbEvent,
   officerDeleteSpbbEvent,
@@ -59,6 +63,7 @@ import {
 import CoordinatorReportForm from './components/CoordinatorReportForm';
 import OfficerReports from './components/OfficerReports';
 import MemberManager from './components/MemberManager';
+import LocaleManager from './components/LocaleManager';
 import SpbbManager from './components/SpbbManager';
 import UpcomingEvents from './components/UpcomingEvents';
 import EventsManager from './components/EventsManager';
@@ -1048,6 +1053,7 @@ export default function LnatkApp() {
                   { id: 'reports', label: 'Coordinator Reports' },
                   { id: 'upcoming', label: 'Upcoming Events' },
                   { id: 'admin', label: 'Members' },
+                  { id: 'locales', label: 'Locales' },
                   { id: 'events', label: 'SPBB Days' },
                   { id: 'inbox', label: 'Live Venue Board (Per Locale)' },
                 ].map((t) => {
@@ -1786,6 +1792,45 @@ export default function LnatkApp() {
               onRemove={(id) => handleSetLeft(id, todayStr())}
               onRestore={(id) => handleSetLeft(id, null)}
               onUpdate={handleUpdateMembers}
+            />
+          )}
+
+          {role === 'officer' && officerTab === 'locales' && (
+            <LocaleManager
+              locales={locales}
+              members={members}
+              city={currentLocale.city}
+              onCreate={async (city, draft, pin) => {
+                try {
+                  const id = await officerCreateLocale(city, draft, pin);
+                  const made: LocaleItem = { id, city, name: draft.name.trim(), code: draft.code.trim(), coordinator: draft.coordinator.trim(), contact: draft.contact.trim(), pin: '', failedAttempts: 0, active: true };
+                  setLocales((prev) => [...prev, made]);
+                  triggerToast(`${made.name} created`);
+                  return made;
+                } catch (err) { triggerToast(err instanceof Error ? err.message : 'Could not create locale'); return null; }
+              }}
+              onSave={async (id, draft) => {
+                try {
+                  await officerSaveLocale(id, draft);
+                  setLocales((prev) => prev.map((l) => l.id === id ? { ...l, name: draft.name.trim(), code: draft.code.trim(), coordinator: draft.coordinator.trim(), contact: draft.contact.trim() } : l));
+                  triggerToast('Locale updated');
+                } catch (err) { triggerToast(err instanceof Error ? err.message : 'Could not update locale'); }
+              }}
+              onSetActive={async (id, active) => {
+                try {
+                  await officerSetLocaleActive(id, active);
+                  setLocales((prev) => prev.map((l) => l.id === id ? { ...l, active } : l));
+                  triggerToast(active ? 'Locale reactivated' : 'Locale deactivated');
+                } catch (err) { triggerToast(err instanceof Error ? err.message : 'Could not update locale status'); }
+              }}
+              onMoveMembers={async (ids, localeId) => {
+                try {
+                  await officerMoveMembers(ids, localeId);
+                  setMembers((prev) => prev.map((m) => ids.includes(m.id) ? { ...m, localeId } : m));
+                  triggerToast(`${ids.length} members moved`);
+                  setReloadTick((n) => n + 1);
+                } catch (err) { triggerToast(err instanceof Error ? err.message : 'Could not move members'); }
+              }}
             />
           )}
         </main>
