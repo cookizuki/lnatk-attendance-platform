@@ -1127,7 +1127,7 @@ export default function LnatkApp() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        <header className="glass-nav sticky top-0 z-30 h-14 shrink-0 px-3 sm:px-6 flex items-center justify-between gap-3">
+        <header className="glass-nav sticky top-0 z-30 min-h-[3.5rem] sm:h-14 shrink-0 px-3 sm:px-6 py-2 sm:py-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-2 text-sm min-w-0">
             {role === 'officer' && (
               <button
@@ -1156,13 +1156,13 @@ export default function LnatkApp() {
               </>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className={`flex items-center gap-2 shrink-0 grow sm:grow-0 justify-end ${role === 'landing' ? '' : 'w-full sm:w-auto'}`}>
             {role !== 'landing' && isSupabaseConfigured && (
               <input
                 type="month"
                 value={reportMonth}
                 onChange={(e) => e.target.value && setReportMonth(e.target.value)}
-                className="h-10 px-3 w-[8.75rem] rounded-xl border border-[var(--glass-border)] bg-[var(--glass)] text-xs text-app font-mono focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/60 [color-scheme:light] dark:[color-scheme:dark]"
+                className="h-10 px-3 flex-1 min-w-0 sm:flex-none sm:w-[8.75rem] rounded-xl border border-[var(--glass-border)] bg-[var(--glass)] text-xs text-app font-mono focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/60 [color-scheme:light] dark:[color-scheme:dark]"
               />
             )}
             <div className="relative z-10 flex items-center gap-1.5 shrink-0">
