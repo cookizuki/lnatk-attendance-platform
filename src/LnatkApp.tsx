@@ -98,6 +98,11 @@ const OFFICER_TAB_LABELS: Record<string, string> = {
   overview: 'TK Overview',
 };
 
+const NAME_COL_MIN = 96;
+const NAME_COL_MAX = 520;
+const NAME_COL_DEFAULT = 160;
+const NAME_COL_STORAGE_KEY = 'duty_name_col_width';
+
 
 const CELL_TONE: Record<string, string> = {
   S: 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10',
@@ -148,6 +153,15 @@ export default function LnatkApp() {
   const [weekView, setWeekView] = useState<number | 'all'>('all');
   const [fullNames, setFullNames] = useState(false);
   const [hoveredDutyRow, setHoveredDutyRow] = useState<number | null>(null);
+  const [nameColWidth, setNameColWidth] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(NAME_COL_STORAGE_KEY));
+      if (Number.isFinite(saved) && saved >= NAME_COL_MIN && saved <= NAME_COL_MAX) return saved;
+    } catch {
+      /* storage unavailable */
+    }
+    return NAME_COL_DEFAULT;
+  });
   const weekViewInit = React.useRef('');
   const [editHistory, setEditHistory] = useState<EditHistoryItem[]>([
     {
@@ -752,6 +766,53 @@ export default function LnatkApp() {
 
   const CELL_WIDTH = 'w-11 min-w-[2.75rem] max-w-[2.75rem] shrink-0';
 
+  const saveNameColWidth = (width: number) => {
+    try {
+      localStorage.setItem(NAME_COL_STORAGE_KEY, String(width));
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const startNameColResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    const startX = e.clientX;
+    const startWidth = nameColWidth;
+    let latest = startWidth;
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer capture unavailable */
+    }
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.userSelect = 'none';
+    const onMove = (ev: PointerEvent) => {
+      latest = Math.min(NAME_COL_MAX, Math.max(NAME_COL_MIN, Math.round(startWidth + ev.clientX - startX)));
+      setNameColWidth(latest);
+    };
+    const finish = () => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', finish);
+      handle.removeEventListener('pointercancel', finish);
+      handle.removeEventListener('lostpointercapture', finish);
+      document.body.style.userSelect = prevUserSelect;
+      saveNameColWidth(latest);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', finish);
+    handle.addEventListener('pointercancel', finish);
+    handle.addEventListener('lostpointercapture', finish);
+  };
+
+  const setAndSaveNameColWidth = (width: number) => {
+    const next = Math.min(NAME_COL_MAX, Math.max(NAME_COL_MIN, Math.round(width)));
+    setNameColWidth(next);
+    saveNameColWidth(next);
+  };
+
   const renderEditableDutyTable = (sourceRole: 'self' | 'coordinator' | 'officer') => {
     const sorted = [...members]
       .filter(
@@ -774,6 +835,18 @@ export default function LnatkApp() {
     const legendChip = (cls: string, text: string) => (
       <span className={`inline-flex items-center justify-center min-w-[1.5rem] px-1.5 py-0.5 rounded font-mono text-[11px] font-semibold ${cls}`}>{text}</span>
     );
+    const autoFitNameCol = () => {
+      try {
+        const ctx = document.createElement('canvas').getContext('2d');
+        if (!ctx) return;
+        ctx.font = '500 12px Inter, system-ui, sans-serif';
+        const widestName = sorted.reduce((max, m) => Math.max(max, ctx.measureText(m.fullName).width), 0);
+        const indexWidth = 6 + 8 + String(sorted.length || 1).length * 7;
+        setAndSaveNameColWidth(widestName + indexWidth + 16 + 10);
+      } catch {
+        /* ignore */
+      }
+    };
 
     return (
       <>
@@ -820,12 +893,11 @@ export default function LnatkApp() {
       {/* Two-pane attendance grid */}
       <div className="h-[calc(100dvh-64px)] overflow-y-auto bg-transparent">
         <div className="flex">
-          {/* Left pane: names */}
+          {/* Left pane: names (resizable column) */}
           <div
-            className="duty-names-pane w-32 shrink-0 border-r border-divider-strong shadow-[4px_0_16px_-4px_rgba(0,0,0,0.35)] z-20 overflow-x-auto overscroll-x-contain"
-            style={{ scrollbarWidth: 'none' } as React.CSSProperties}
+            className="duty-names-pane relative shrink-0 border-r border-divider-strong shadow-[4px_0_16px_-4px_rgba(0,0,0,0.35)] z-20"
+            style={{ width: `${nameColWidth}px` }}
           >
-            <style>{`.duty-names-pane::-webkit-scrollbar { display: none; }`}</style>
             <div className="sticky top-0 z-10 h-14 flex items-center px-2.5 font-semibold text-xs text-app bg-[var(--glass-strong)] border-b border-divider-strong">
               Name
             </div>
@@ -848,10 +920,35 @@ export default function LnatkApp() {
                 </div>
               );
             })}
+            {/* Drag handle: drag to resize the name column, double-click to fit names */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize name column"
+              aria-valuemin={NAME_COL_MIN}
+              aria-valuemax={NAME_COL_MAX}
+              aria-valuenow={nameColWidth}
+              tabIndex={0}
+              title="Drag to resize name column (double-click to fit names)"
+              onPointerDown={startNameColResize}
+              onDoubleClick={autoFitNameCol}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setAndSaveNameColWidth(nameColWidth - 16);
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setAndSaveNameColWidth(nameColWidth + 16);
+                }
+              }}
+              className="group absolute inset-y-0 right-0 z-30 flex w-3 translate-x-1/2 cursor-col-resize touch-none items-start justify-center outline-none focus-visible:bg-[var(--accent)]/10"
+            >
+              <span className="mt-4 h-6 w-1 rounded-full bg-app-muted/60 transition-colors group-hover:bg-[var(--accent)] group-active:bg-[var(--accent)] group-focus-visible:bg-[var(--accent)]" />
+            </div>
           </div>
 
           {/* Right pane: session cells */}
-          <div className="flex-1 overflow-x-auto overscroll-x-contain">
+          <div className="flex-1 min-w-0 overflow-x-auto overscroll-x-contain">
             <div className="w-max">
               {/* Header row - 2 rows: Top for week spanning, Bottom for session headers */}
               <div className="sticky top-0 z-10 h-14 flex bg-[var(--glass-strong)] border-b border-divider-strong">
