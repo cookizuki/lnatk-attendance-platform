@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LNATK — Attendance & Duty Workspace</title>
+  <title>Combined Cities — Attendance & Duty Workspace</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -117,7 +117,7 @@
           </div>
           <div>
             <div class="flex items-center gap-1.5">
-              <span class="font-semibold text-sm tracking-tight text-zinc-950 dark:text-white">LNATK</span>
+              <span class="font-semibold text-sm tracking-tight text-zinc-950 dark:text-white">Combined Cities</span>
               <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-brand-950/10 dark:bg-brand-400/10 text-brand-800 dark:text-brand-300 font-medium">District</span>
             </div>
           </div>
@@ -290,7 +290,7 @@
               Log-In
             </h1>
             <p class="text-xs text-zinc-500 dark:text-zinc-400">
-              LNATK District Attendance Platform
+              Combined Cities Attendance Platform
             </p>
           </div>
 
@@ -1210,7 +1210,7 @@
         titleEl.textContent = `${cLoc.name} Batch Check-In`;
         codeEl.textContent = cLoc.code;
       } else if (state.currentRoleView === 'landing') {
-        cityEl.textContent = 'LNATK';
+        cityEl.textContent = 'Combined Cities';
         titleEl.textContent = 'Platform Overview';
         codeEl.textContent = '18 Locales';
       } else {
@@ -2616,7 +2616,7 @@
         });
       }
       const lines = [
-        'CONFIDENTIAL - LNATK ATTENDANCE PLATFORM',
+        'CONFIDENTIAL - COMBINED CITIES ATTENDANCE PLATFORM',
         'City,Locale,Member Name,Weeks With Duty,Overall Status,Week 1,Week 2,Week 3,Week 4'
       ];
       MEMBERS_SEED.filter(m => !m.leftAt).forEach(m => {

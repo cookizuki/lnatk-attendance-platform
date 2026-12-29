@@ -1,4 +1,4 @@
-# LNATK Attendance Platform — Frontend & Backend Source Package
+# Combined Cities Attendance Platform — Frontend & Backend Source Package
 
 This archive contains the complete **Vite + React + TypeScript + Tailwind CSS** project and the **Supabase Backend API service** (excluding the SQL migration file, which is provided separately as `001_lnatk_supabase_migration.sql`).
 

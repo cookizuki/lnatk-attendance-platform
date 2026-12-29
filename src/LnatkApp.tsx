@@ -989,7 +989,7 @@ export default function LnatkApp() {
   if (isSupabaseConfigured && (dataLoading || loadError || (role !== 'landing' && locales.length === 0))) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-page text-app">
-        <div className="font-bold tracking-widest text-sm">LNATK ATTENDANCE PLATFORM</div>
+        <div className="font-bold tracking-widest text-sm">COMBINED CITIES ATTENDANCE PLATFORM</div>
         {loadError ? (
           <>
             <p className="text-xs text-rose-500 max-w-xs">{loadError}</p>
@@ -1026,7 +1026,7 @@ export default function LnatkApp() {
                 <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-light)] text-white flex items-center justify-center font-mono font-bold text-xs shadow-sm">
                   TK
                 </div>
-                <span className="font-semibold text-sm tracking-tight text-app">{officerCityName ? scopedCityLabel : 'LNATK District'}</span>
+                <span className="font-semibold text-sm tracking-tight text-app">{officerCityName ? scopedCityLabel : 'Combined Cities'}</span>
               </div>
               <button
                 onClick={() => setSidebarOpen(false)}
@@ -1141,7 +1141,7 @@ export default function LnatkApp() {
               </button>
             )}
             {role === 'landing' ? (
-              <span className="font-bold tracking-widest text-xs sm:text-sm">LNATK ATTENDANCE PLATFORM</span>
+              <span className="font-bold tracking-widest text-xs sm:text-sm">COMBINED CITIES ATTENDANCE PLATFORM</span>
             ) : role === 'officer' ? (
               <span className="font-semibold truncate text-app">
                 {OFFICER_TAB_LABELS[officerTab]}
@@ -1224,7 +1224,7 @@ export default function LnatkApp() {
                     TK
                   </div>
                   <h1 className="text-xl font-bold tracking-widest uppercase text-app">Log-In</h1>
-                  <p className="text-xs text-app-muted">LNATK District Attendance Platform</p>
+                  <p className="text-xs text-app-muted">Combined Cities Attendance Platform</p>
                 </div>
 
                 <div className="glass-panel overflow-hidden">

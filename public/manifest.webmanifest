@@ -1,6 +1,6 @@
 {
-  "name": "LNATK Attendance Platform",
-  "short_name": "LNATK",
+  "name": "Combined Cities Attendance Platform",
+  "short_name": "Combined Cities",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#09090b",
